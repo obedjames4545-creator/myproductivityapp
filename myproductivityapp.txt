@@ -1,0 +1,157 @@
+/** * Simplified "Local-First" Productivity App
+ * No external API required - Saves to your device.
+ */ 
+
+import React, { useState, useEffect, useMemo, useRef } from 'react'; 
+import {  
+  Clock, Calendar, CheckCircle2, BarChart3, User, Plus, Filter,  
+  Play, Square, Settings, MoreVertical, Edit2, Table as TableIcon, 
+  LayoutDashboard, Timer, X 
+} from 'lucide-react'; 
+import { motion, AnimatePresence } from 'framer-motion'; 
+
+// --- MOCK DATA INITIALIZERS ---
+const initialJobs = [
+  { id: 1, name: 'Work', color: '#3b82f6' },
+  { id: 2, name: 'Personal', color: '#10b981' }
+];
+
+export default function App() { 
+  // State Management with LocalStorage recovery
+  const [activeTab, setActiveTab] = useState('tasks'); 
+  const [jobs, setJobs] = useState(() => JSON.parse(localStorage.getItem('jobs') || JSON.stringify(initialJobs))); 
+  const [logs, setLogs] = useState(() => JSON.parse(localStorage.getItem('logs') || '[]')); 
+  const [tasks, setTasks] = useState(() => JSON.parse(localStorage.getItem('tasks') || '[]')); 
+  const [activeJobId, setActiveJobId] = useState<'all' | number>('all'); 
+  const [isClockedIn, setIsClockedIn] = useState(false); 
+  const [activeLog, setActiveLog] = useState<any>(null); 
+  const [showFocusMode, setShowFocusMode] = useState(false); 
+  const [focusDuration, setFocusDuration] = useState(25); 
+  const [viewMode, setViewMode] = useState<'list' | 'spreadsheet'>('list'); 
+  const [showAddTask, setShowAddTask] = useState(false); 
+  const [newTask, setNewTask] = useState({ title: '', job_id: '', priority: 'Mid' }); 
+  const [clockSessionSeconds, setClockSessionSeconds] = useState<number>(0); 
+
+  // Persistence: Save to device whenever data changes
+  useEffect(() => {
+    localStorage.setItem('jobs', JSON.stringify(jobs));
+    localStorage.setItem('logs', JSON.stringify(logs));
+    localStorage.setItem('tasks', JSON.stringify(tasks));
+  }, [jobs, logs, tasks]);
+
+  // Timer Logic
+  useEffect(() => { 
+    let timer: any; 
+    if (isClockedIn && activeLog) { 
+      timer = setInterval(() => { 
+        setClockSessionSeconds(Math.floor((Date.now() - new Date(activeLog.start_time).getTime()) / 1000)); 
+      }, 1000); 
+    } 
+    return () => clearInterval(timer); 
+  }, [isClockedIn, activeLog]); 
+
+  // Handlers
+  const handleClockIn = (jobId: number) => { 
+    const job = jobs.find((j: any) => j.id === jobId);
+    const newLog = { 
+      id: Date.now(), 
+      job_id: jobId, 
+      job_name: job?.name, 
+      job_color: job?.color, 
+      start_time: new Date().toISOString(), 
+      end_time: null 
+    }; 
+    setLogs([newLog, ...logs]); 
+    setIsClockedIn(true); 
+    setActiveLog(newLog); 
+    setClockSessionSeconds(0); 
+  }; 
+
+  const handleClockOut = () => { 
+    if (!activeLog) return; 
+    const endTime = new Date().toISOString(); 
+    setLogs(logs.map((l: any) => l.id === activeLog.id ? { ...l, end_time: endTime } : l)); 
+    setIsClockedIn(false); 
+    setActiveLog(null); 
+  }; 
+
+  const formatDuration = (ms: number) => { 
+    const hours = Math.floor(ms / (1000 * 60 * 60)); 
+    const minutes = Math.floor((ms % (1000 * 60 * 60)) / (1000 * 60)); 
+    return `${hours}h ${minutes}m`; 
+  };
+
+  const formatSeconds = (seconds: number) => { 
+    const h = Math.floor(seconds / 3600); 
+    const m = Math.floor((seconds % 3600) / 60); 
+    const s = seconds % 60; 
+    return `${h > 0 ? h + ':' : ''}${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`; 
+  }; 
+
+  // --- RENDER HELPERS (Abbreviated for brevity) ---
+  const renderTimeLog = () => (
+    <div className="p-4 pb-24">
+        <h1 className="text-2xl font-bold mb-4">Time Tracker</h1>
+        {isClockedIn ? (
+            <div className="bg-blue-600 p-6 rounded-2xl text-white text-center">
+                <p className="text-sm opacity-80">Currently working on {activeLog?.job_name}</p>
+                <div className="text-5xl font-mono my-4">{formatSeconds(clockSessionSeconds)}</div>
+                <button onClick={handleClockOut} className="bg-white text-blue-600 px-6 py-2 rounded-full font-bold">Stop</button>
+            </div>
+        ) : (
+            <div className="space-y-4">
+                <p className="text-gray-500">Select a job to start timing:</p>
+                {jobs.map((j:any) => (
+                    <button key={j.id} onClick={() => handleClockIn(j.id)} className="w-full p-4 bg-gray-100 rounded-xl flex justify-between items-center">
+                        <span className="font-bold">{j.name}</span>
+                        <Play size={18} />
+                    </button>
+                ))}
+            </div>
+        )}
+        <div className="mt-8">
+            <h3 className="font-bold text-gray-400 uppercase text-xs mb-4">Recent History</h3>
+            {logs.filter((l:any) => l.end_time).map((l:any) => (
+                <div key={l.id} className="border-b py-3 flex justify-between">
+                    <span>{l.job_name}</span>
+                    <span className="font-mono text-sm">{new Date(l.start_time).toLocaleDateString()}</span>
+                </div>
+            ))}
+        </div>
+    </div>
+  );
+
+  return ( 
+    <div className="min-h-screen bg-white font-sans text-slate-900"> 
+      {activeTab === 'tasks' && (
+        <div className="p-4">
+            <h1 className="text-2xl font-bold mb-4">Tasks</h1>
+            {tasks.length === 0 && <p className="text-gray-400">No tasks yet. Add one!</p>}
+            {tasks.map((t: any) => (
+                <div key={t.id} className="flex items-center gap-3 p-3 border-b">
+                    <CheckCircle2 className={t.completed ? "text-green-500" : "text-gray-300"} />
+                    <span className={t.completed ? "line-through text-gray-400" : ""}>{t.title}</span>
+                </div>
+            ))}
+            <button 
+                onClick={() => {
+                    const title = prompt("Task name?");
+                    if(title) setTasks([{id: Date.now(), title, completed: false}, ...tasks]);
+                }}
+                className="fixed bottom-24 right-6 bg-blue-600 text-white p-4 rounded-full shadow-lg"
+            >
+                <Plus />
+            </button>
+        </div>
+      )}
+      {activeTab === 'timelog' && renderTimeLog()}
+      
+      {/* Bottom Navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t flex justify-around p-4 pb-8">
+          <button onClick={() => setActiveTab('tasks')} className={activeTab === 'tasks' ? "text-blue-600" : "text-gray-400"}><CheckCircle2 /></button>
+          <button onClick={() => setActiveTab('timelog')} className={activeTab === 'timelog' ? "text-blue-600" : "text-gray-400"}><Clock /></button>
+          <button onClick={() => setActiveTab('focus')} className={activeTab === 'focus' ? "text-blue-600" : "text-gray-400"}><Timer /></button>
+      </nav>
+    </div> 
+  ); 
+}
